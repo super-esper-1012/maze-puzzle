@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>迷路パズル</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 18px 10px;
+      min-height: 100vh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      font-family: system-ui, sans-serif; background: #eef2f7;
+      color: #263238; touch-action: manipulation;
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    #message { min-height: 28px; font-weight: bold; color: #1565c0; }
+    #maze {
+      width: min(90vw, 420px); aspect-ratio: 1;
+      display: grid; grid-template-columns: repeat(9, 1fr);
+      border: 3px solid #263238; touch-action: none;
+    }
+    .cell { display: grid; place-items: center; background: white; border: 1px solid #cfd8dc; }
+    .wall { background: #263238; border-color: #263238; }
+    .goal { background: #ffca28; font-size: clamp(14px, 5vw, 26px); }
+    .player { width: 68%; height: 68%; border-radius: 50%; background: #2962ff; }
+    #controls {
+      display: grid; grid-template: 58px 58px / repeat(3, 68px);
+      gap: 7px; margin: 12px 0 8px;
+    }
+    button { border: 0; border-radius: 12px; background: white; font-size: 25px; }
+    #up { grid-area: 1 / 2; }
+    #left { grid-area: 2 / 1; }
+    #down { grid-area: 2 / 2; }
+    #right { grid-area: 2 / 3; }
+    #reset { padding: 12px 22px; background: #263238; color: white; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <h1>迷路パズル</h1>
+  <div id="message" aria-live="polite"></div>
+  <div id="maze"></div>
+  <div id="controls">
+    <button id="up" aria-label="上">▲</button>
+    <button id="left" aria-label="左">◀</button>
+    <button id="down" aria-label="下">▼</button>
+    <button id="right" aria-label="右">▶</button>
+  </div>
+  <button id="reset">別の迷路を作る</button>
+
+  <script>
+    const N = 9;
+    const board = document.getElementById("maze");
+    const message = document.getElementById("message");
+    let maze, player, goal, cleared;
+
+    function makeMaze() {
+      maze = Array.from({ length: N }, () => Array(N).fill(1));
+
+      function carve(x, y) {
+        maze[y][x] = 0;
+        const dirs = [[0,-2],[2,0],[0,2],[-2,0]];
+        for (let i = dirs.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
+        }
+        for (const [dx, dy] of dirs) {
+          const nx = x + dx, ny = y + dy;
+          if (nx > 0 && ny > 0 && nx < N - 1 && ny < N - 1 && maze[ny][nx] === 1) {
+            maze[y + dy / 2][x + dx / 2] = 0;
+            carve(nx, ny);
+          }
+        }
+      }
+
+      carve(1, 1);
+      player = { x: 1, y: 1 };
+      goal = { x: 7, y: 7 };
+      cleared = false;
+      message.textContent = "";
+      draw();
+    }
+
+    function draw() {
+      board.replaceChildren();
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          if (maze[y][x] === 1) cell.classList.add("wall");
+          if (x === goal.x && y === goal.y) {
+            cell.classList.add("goal");
+            cell.textContent = "⚑";
+          }
+          if (x === player.x && y === player.y) {
+            const dot = document.createElement("div");
+            dot.className = "player";
+            cell.appendChild(dot);
+          }
+          board.appendChild(cell);
+        }
+      }
+    }
+
+    function move(dx, dy) {
+      if (cleared) return;
+      const x = player.x + dx, y = player.y + dy;
+      if (maze[y] && maze[y][x] === 0) {
+        player = { x, y };
+        draw();
+        if (x === goal.x && y === goal.y) {
+          cleared = true;
+          message.textContent = "🎉 ゴール！クリア！";
+        }
+      }
+    }
+
+    document.getElementById("up").onclick = () => move(0, -1);
+    document.getElementById("down").onclick = () => move(0, 1);
+    document.getElementById("left").onclick = () => move(-1, 0);
+    document.getElementById("right").onclick = () => move(1, 0);
+    document.getElementById("reset").onclick = makeMaze;
+
+    let sx = 0, sy = 0;
+    board.addEventListener("touchstart", e => {
+      sx = e.changedTouches[0].clientX;
+      sy = e.changedTouches[0].clientY;
+    }, { passive: true });
+    board.addEventListener("touchend", e => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+      if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 1 : -1, 0);
+      else move(0, dy > 0 ? 1 : -1);
+    }, { passive: true });
+
+    document.addEventListener("keydown", e => {
+      const keys = {
+        ArrowUp: [0,-1], ArrowDown: [0,1],
+        ArrowLeft: [-1,0], ArrowRight: [1,0]
+      };
+      if (keys[e.key]) {
+        e.preventDefault();
+        move(...keys[e.key]);
+      }
+    });
+    makeMaze();
+  </script>
+</body>
+</html>
