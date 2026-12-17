@@ -3,42 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>迷路パズル</title>
+  <title>宝探し迷路</title>
   <style>
     * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 18px 10px;
-      min-height: 100vh; display: flex; flex-direction: column;
-      align-items: center; justify-content: center;
-      font-family: system-ui, sans-serif; background: #eef2f7;
-      color: #263238; touch-action: manipulation;
+      margin: 0; padding: 12px 8px; min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center;
+      font-family: system-ui, sans-serif; background: #eef2f7; color: #263238;
+      touch-action: manipulation;
     }
-    h1 { margin: 0 0 6px; font-size: 24px; }
-    #message { min-height: 28px; font-weight: bold; color: #1565c0; }
+    h1 { margin: 4px 0; font-size: 24px; }
+    #status {
+      min-height: 52px; width: min(92vw, 480px);
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: bold; text-align: center;
+    }
+    #message { color: #1565c0; }
     #maze {
-      width: min(90vw, 420px); aspect-ratio: 1;
-      display: grid; grid-template-columns: repeat(9, 1fr);
-      border: 3px solid #263238; touch-action: none;
+      width: min(92vw, 480px); aspect-ratio: 1;
+      display: grid; grid-template-columns: repeat(15, 1fr);
+      border: 3px solid #263238; background: #263238;
+      touch-action: none;
     }
     .cell { display: grid; place-items: center; background: white; border: 1px solid #cfd8dc; }
     .wall { background: #263238; border-color: #263238; }
-    .goal { background: #ffca28; font-size: clamp(14px, 5vw, 26px); }
+    .goal { background: #ffca28; }
+    .key { background: #fff8c4; }
     .player { width: 68%; height: 68%; border-radius: 50%; background: #2962ff; }
     #controls {
-      display: grid; grid-template: 58px 58px / repeat(3, 68px);
-      gap: 7px; margin: 12px 0 8px;
+      display: grid; grid-template: 52px 52px / repeat(3, 62px);
+      gap: 7px; margin: 10px 0 8px;
     }
-    button { border: 0; border-radius: 12px; background: white; font-size: 25px; }
+    button { border: 0; border-radius: 12px; background: white; font-size: 23px; }
     #up { grid-area: 1 / 2; }
     #left { grid-area: 2 / 1; }
     #down { grid-area: 2 / 2; }
     #right { grid-area: 2 / 3; }
-    #reset { padding: 12px 22px; background: #263238; color: white; font-size: 16px; }
+    #reset { width: 280px; max-width: 92vw; padding: 11px; background: #263238; color: white; font-size: 16px; }
   </style>
 </head>
 <body>
-  <h1>迷路パズル</h1>
-  <div id="message" aria-live="polite"></div>
+  <h1>宝探し迷路</h1>
+  <div id="status">
+    <div>宝: <span id="keys">0</span>/3</div>
+    <div id="message" aria-live="polite"></div>
+    <div><span id="moves">0</span>歩</div>
+  </div>
   <div id="maze"></div>
   <div id="controls">
     <button id="up" aria-label="上">▲</button>
@@ -49,14 +59,15 @@
   <button id="reset">別の迷路を作る</button>
 
   <script>
-    const N = 9;
+    const N = 15;
     const board = document.getElementById("maze");
     const message = document.getElementById("message");
-    let maze, player, goal, cleared;
+    const keysLabel = document.getElementById("keys");
+    const movesLabel = document.getElementById("moves");
+    let maze, player, goal, keys, collected, moves, cleared;
 
     function makeMaze() {
       maze = Array.from({ length: N }, () => Array(N).fill(1));
-
       function carve(x, y) {
         maze[y][x] = 0;
         const dirs = [[0,-2],[2,0],[0,2],[-2,0]];
@@ -72,13 +83,33 @@
           }
         }
       }
-
       carve(1, 1);
       player = { x: 1, y: 1 };
-      goal = { x: 7, y: 7 };
+      goal = { x: N - 2, y: N - 2 };
+      keys = [];
+      collected = 0;
+      moves = 0;
       cleared = false;
-      message.textContent = "";
+      message.textContent = "宝を全部集めてゴールへ！";
+
+      const floors = [];
+      for (let y = 1; y < N - 1; y++) {
+        for (let x = 1; x < N - 1; x++) {
+          if (maze[y][x] === 0 && !(x === 1 && y === 1) && !(x === goal.x && y === goal.y)) {
+            floors.push({ x, y });
+          }
+        }
+      }
+      while (keys.length < 3 && floors.length) {
+        const i = Math.floor(Math.random() * floors.length);
+        keys.push(floors.splice(i, 1)[0]);
+      }
+      updateStatus();
       draw();
+    }
+
+    function hasKey(x, y) {
+      return keys.findIndex(k => k.x === x && k.y === y);
     }
 
     function draw() {
@@ -88,11 +119,16 @@
           const cell = document.createElement("div");
           cell.className = "cell";
           if (maze[y][x] === 1) cell.classList.add("wall");
+          if (hasKey(x, y) >= 0) {
+            cell.classList.add("key");
+            cell.textContent = "◆";
+          }
           if (x === goal.x && y === goal.y) {
             cell.classList.add("goal");
-            cell.textContent = "⚑";
+            cell.textContent = collected === 3 ? "★" : "旗";
           }
           if (x === player.x && y === player.y) {
+            cell.textContent = "";
             const dot = document.createElement("div");
             dot.className = "player";
             cell.appendChild(dot);
@@ -102,16 +138,33 @@
       }
     }
 
+    function updateStatus() {
+      keysLabel.textContent = collected;
+      movesLabel.textContent = moves;
+    }
+
     function move(dx, dy) {
       if (cleared) return;
       const x = player.x + dx, y = player.y + dy;
       if (maze[y] && maze[y][x] === 0) {
         player = { x, y };
-        draw();
-        if (x === goal.x && y === goal.y) {
-          cleared = true;
-          message.textContent = "🎉 ゴール！クリア！";
+        moves++;
+        const keyIndex = hasKey(x, y);
+        if (keyIndex >= 0) {
+          keys.splice(keyIndex, 1);
+          collected++;
+          message.textContent = "宝をゲット！残り" + (3 - collected) + "個";
         }
+        if (x === goal.x && y === goal.y) {
+          if (collected === 3) {
+            cleared = true;
+            message.textContent = "🎉 宝を全部見つけてクリア！";
+          } else {
+            message.textContent = "宝がまだ足りない！（残り" + (3 - collected) + "個）";
+          }
+        }
+        updateStatus();
+        draw();
       }
     }
 
@@ -135,13 +188,10 @@
     }, { passive: true });
 
     document.addEventListener("keydown", e => {
-      const keys = {
-        ArrowUp: [0,-1], ArrowDown: [0,1],
-        ArrowLeft: [-1,0], ArrowRight: [1,0]
-      };
-      if (keys[e.key]) {
+      const keysByDirection = { ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0] };
+      if (keysByDirection[e.key]) {
         e.preventDefault();
-        move(...keys[e.key]);
+        move(...keysByDirection[e.key]);
       }
     });
     makeMaze();
