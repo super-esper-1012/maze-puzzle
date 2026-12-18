@@ -2,10 +2,11 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>タイムアタック宝探し迷路</title>
   <style>
     * { box-sizing: border-box; }
+    html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     body { margin:0; padding:12px 8px; min-height:100vh; display:flex; flex-direction:column; align-items:center; font-family:system-ui,sans-serif; background:#eef2f7; color:#263238; }
     h1 { margin:4px 0; font-size:23px; text-align:center; }
     #info { width:min(92vw,480px); display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:bold; min-height:42px; }
@@ -17,7 +18,7 @@
     .treasure { background:#fff3b0; }
     .player { width:68%; height:68%; border-radius:50%; background:#2962ff; }
     #controls { display:grid; grid-template:52px 52px/repeat(3,62px); gap:7px; margin:10px 0 8px; }
-    button { border:0; border-radius:12px; background:white; font-size:23px; }
+    button { border:0; border-radius:12px; background:white; font-size:23px; touch-action:manipulation; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
     #up { grid-area:1/2; } #left { grid-area:2/1; } #down { grid-area:2/2; } #right { grid-area:2/3; }
     #reset { width:280px; max-width:92vw; padding:11px; background:#263238; color:white; font-size:16px; }
     #ranking { width:min(92vw,480px); margin-top:14px; padding:12px; border-radius:12px; background:white; }
@@ -40,7 +41,6 @@
   const N=15, board=document.getElementById('maze'), foundEl=document.getElementById('found'), clockEl=document.getElementById('clock'), message=document.getElementById('message'), scoresEl=document.getElementById('scores'), nameEl=document.getElementById('name');
   const STORAGE_KEY='maze-time-attack-scores-v1';
   let maze, player, goal, treasures, found, cleared, startedAt, timerId;
-  // Seeded generation keeps the maze identical for everyone and after each reset.
   function seededRandom(){ let s=20261218; return function(){ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
   function makeBoard(){
     maze=Array.from({length:N},()=>Array(N).fill(1)); const random=seededRandom();
