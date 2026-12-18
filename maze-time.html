@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>タイムアタック宝探し迷路</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin:0; padding:12px 8px; min-height:100vh; display:flex; flex-direction:column; align-items:center; font-family:system-ui,sans-serif; background:#eef2f7; color:#263238; }
+    h1 { margin:4px 0; font-size:23px; text-align:center; }
+    #info { width:min(92vw,480px); display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:bold; min-height:42px; }
+    #message { color:#1565c0; text-align:center; font-size:14px; }
+    #maze { width:min(92vw,480px); aspect-ratio:1; display:grid; grid-template-columns:repeat(15,1fr); border:3px solid #263238; background:#263238; touch-action:none; }
+    .cell { display:grid; place-items:center; background:white; border:1px solid #cfd8dc; font-size:clamp(7px,2.7vw,15px); }
+    .wall { background:#263238; border-color:#263238; }
+    .goal { background:#ffca28; }
+    .treasure { background:#fff3b0; }
+    .player { width:68%; height:68%; border-radius:50%; background:#2962ff; }
+    #controls { display:grid; grid-template:52px 52px/repeat(3,62px); gap:7px; margin:10px 0 8px; }
+    button { border:0; border-radius:12px; background:white; font-size:23px; }
+    #up { grid-area:1/2; } #left { grid-area:2/1; } #down { grid-area:2/2; } #right { grid-area:2/3; }
+    #reset { width:280px; max-width:92vw; padding:11px; background:#263238; color:white; font-size:16px; }
+    #ranking { width:min(92vw,480px); margin-top:14px; padding:12px; border-radius:12px; background:white; }
+    #ranking h2 { margin:0 0 5px; font-size:18px; }
+    #ranking p { margin:4px 0 8px; color:#546e7a; font-size:13px; }
+    #scores { margin:0; padding-left:25px; }
+    #scores li { padding:2px 0; }
+    #name { width:100%; padding:9px; margin:7px 0; border:1px solid #b0bec5; border-radius:8px; font-size:16px; }
+  </style>
+</head>
+<body>
+  <h1>⏱ タイムアタック宝探し迷路</h1>
+  <div id="info"><span>宝 <b id="found">0</b>/3</span><span>時間 <b id="clock">0.0</b>秒</span></div>
+  <div id="message" aria-live="polite">宝を3つ集めてゴールへ！同じ迷路でタイムを競おう。</div>
+  <div id="maze"></div>
+  <div id="controls"><button id="up" aria-label="上">▲</button><button id="left" aria-label="左">◀</button><button id="down" aria-label="下">▼</button><button id="right" aria-label="右">▶</button></div>
+  <button id="reset">同じ迷路でもう一度</button>
+  <section id="ranking"><h2>この端末のランキング</h2><p>名前を入力してから遊ぶと、クリア後に記録されます。</p><input id="name" maxlength="12" placeholder="プレイヤー名（例：たろう）" aria-label="プレイヤー名"><ol id="scores"></ol></section>
+<script>
+  const N=15, board=document.getElementById('maze'), foundEl=document.getElementById('found'), clockEl=document.getElementById('clock'), message=document.getElementById('message'), scoresEl=document.getElementById('scores'), nameEl=document.getElementById('name');
+  const STORAGE_KEY='maze-time-attack-scores-v1';
+  let maze, player, goal, treasures, found, cleared, startedAt, timerId;
+  // Seeded generation keeps the maze identical for everyone and after each reset.
+  function seededRandom(){ let s=20261218; return function(){ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+  function makeBoard(){
+    maze=Array.from({length:N},()=>Array(N).fill(1)); const random=seededRandom();
+    function carve(x,y){ maze[y][x]=0; const dirs=[[0,-2],[2,0],[0,2],[-2,0]]; for(let i=dirs.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[dirs[i],dirs[j]]=[dirs[j],dirs[i]];} for(const [dx,dy] of dirs){const nx=x+dx,ny=y+dy;if(nx>0&&ny>0&&nx<N-1&&ny<N-1&&maze[ny][nx]===1){maze[y+dy/2][x+dx/2]=0;carve(nx,ny);}} }
+    carve(1,1); goal={x:N-2,y:N-2};
+    const floors=[]; for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(maze[y][x]===0&&!(x===1&&y===1)&&!(x===goal.x&&y===goal.y))floors.push({x,y});
+    treasures=[]; while(treasures.length<3){const i=Math.floor(random()*floors.length);treasures.push(floors.splice(i,1)[0]);}
+  }
+  function getScores(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]')}catch{return[]}}
+  function showScores(){ scoresEl.replaceChildren(); const scores=getScores().sort((a,b)=>a.time-b.time).slice(0,10); if(!scores.length){const li=document.createElement('li');li.textContent='まだ記録はありません';scoresEl.append(li);return;} for(const score of scores){const li=document.createElement('li');li.textContent=`${score.name} — ${score.time.toFixed(1)}秒`;scoresEl.append(li);} }
+  function reset(){ if(timerId)clearInterval(timerId); timerId=null; startedAt=null; found=0; cleared=false; player={x:1,y:1}; foundEl.textContent='0'; clockEl.textContent='0.0'; message.textContent='宝を3つ集めてゴールへ！'; draw(); }
+  function draw(){ board.replaceChildren(); for(let y=0;y<N;y++)for(let x=0;x<N;x++){const cell=document.createElement('div');cell.className='cell';if(maze[y][x]===1)cell.classList.add('wall');const ti=treasures.findIndex(t=>t.x===x&&t.y===y);if(ti>=0){cell.classList.add('treasure');cell.textContent='◆';}if(x===goal.x&&y===goal.y){cell.classList.add('goal');cell.textContent='⚑';}if(x===player.x&&y===player.y){cell.textContent='';const dot=document.createElement('div');dot.className='player';cell.append(dot);}board.append(cell);} }
+  function move(dx,dy){if(cleared)return;const x=player.x+dx,y=player.y+dy;if(!maze[y]||maze[y][x]!==0)return;if(startedAt===null){startedAt=performance.now();timerId=setInterval(()=>clockEl.textContent=((performance.now()-startedAt)/1000).toFixed(1),100);}player={x,y};const i=treasures.findIndex(t=>t.x===x&&t.y===y);if(i>=0){treasures.splice(i,1);found++;foundEl.textContent=found;message.textContent='宝を見つけた！';}if(x===goal.x&&y===goal.y){if(found===3){cleared=true;clearInterval(timerId);const seconds=(performance.now()-startedAt)/1000;clockEl.textContent=seconds.toFixed(1);message.textContent=`🎉 クリア！ ${seconds.toFixed(1)}秒`;const scores=getScores();scores.push({name:(nameEl.value.trim()||'ななし').slice(0,12),time:seconds});localStorage.setItem(STORAGE_KEY,JSON.stringify(scores.sort((a,b)=>a.time-b.time).slice(0,10)));showScores();}else message.textContent=`宝があと${3-found}個必要です`;}draw();}
+  document.getElementById('up').onclick=()=>move(0,-1);document.getElementById('down').onclick=()=>move(0,1);document.getElementById('left').onclick=()=>move(-1,0);document.getElementById('right').onclick=()=>move(1,0);document.getElementById('reset').onclick=reset;
+  let sx=0,sy=0;board.addEventListener('touchstart',e=>{sx=e.changedTouches[0].clientX;sy=e.changedTouches[0].clientY},{passive:true});board.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1,0);else move(0,dy>0?1:-1)},{passive:true});
+  document.addEventListener('keydown',e=>{const k={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};if(k[e.key]){e.preventDefault();move(...k[e.key]);}});
+  makeBoard();reset();showScores();
+</script>
+</body>
+</html>
